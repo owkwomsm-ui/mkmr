@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OPTI - نظام الفواتير</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", "Tahoma", "Cairo", Arial, sans-serif; }
+  html, body { height: 100%; background: #0a0f1e; color: #fff; overflow: hidden; }
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 20px; }
+  .screen.hidden { display: none; }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(59,130,246,0.25), transparent 40%),
+      radial-gradient(circle at 80% 80%, rgba(236,72,153,0.25), transparent 40%),
+      radial-gradient(circle at 50% 50%, rgba(139,92,246,0.15), transparent 60%);
+    animation: bgPulse 6s ease-in-out infinite;
+  }
+  @keyframes bgPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+  .card {
+    position: relative; z-index: 1;
+    background: rgba(20,25,45,0.85); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px; padding: 40px;
+    max-width: 460px; width: 100%;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+    text-align: center;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; border-radius: 20px;
+    padding: 2px; background: linear-gradient(135deg, #3b82f6, #ec4899, #8b5cf6);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+  }
+  .icon { font-size: 56px; margin-bottom: 12px; filter: drop-shadow(0 0 15px rgba(59,130,246,0.8)); }
+  h1 { font-size: 24px; margin-bottom: 6px; font-weight: 700; }
+  .subtitle { color: rgba(255,255,255,0.6); font-size: 13px; margin-bottom: 24px; }
+  input {
+    width: 100%; padding: 14px 16px; border-radius: 10px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: #fff; font-size: 15px; text-align: center; letter-spacing: 2px;
+    transition: all 0.25s;
+  }
+  input:focus { outline: none; border-color: #3b82f6; background: rgba(59,130,246,0.1); box-shadow: 0 0 0 4px rgba(59,130,246,0.15); }
+  input::placeholder { color: rgba(255,255,255,0.35); letter-spacing: 1px; }
+  button {
+    width: 100%; padding: 13px; margin-top: 14px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.25s;
+  }
+  button:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(59,130,246,0.4); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+  .error { color: #fca5a5; font-size: 13px; margin-top: 12px; min-height: 18px; }
+  .success { color: #86efac; }
+  .info-note { margin-top: 18px; font-size: 12px; color: rgba(255,255,255,0.4); line-height: 1.6; }
+  .spinner {
+    width: 50px; height: 50px; border-radius: 50%;
+    border: 4px solid rgba(255,255,255,0.15); border-top-color: #3b82f6;
+    animation: spin 0.8s linear infinite; margin-bottom: 20px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status-bar {
+    position: fixed; bottom: 10px; left: 10px; right: 10px; z-index: 9999;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 14px; background: rgba(0,0,0,0.4);
+    border-radius: 8px; font-size: 11px; color: rgba(255,255,255,0.6);
+    pointer-events: none;
+  }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; margin-inline-end: 6px; animation: pulse 2s infinite; }
+  .status-dot.offline { background: #9ca3af; animation: none; }
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity: 0.4 } }
+  .update-banner {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 99999;
+    background: linear-gradient(135deg, #10b981, #06b6d4);
+    color: #fff; padding: 14px 24px; border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4); font-size: 14px; font-weight: 600;
+    display: none; align-items: center; gap: 12px;
+  }
+  .update-banner.show { display: flex; }
+  .update-banner button { width: auto; padding: 8px 16px; margin: 0; font-size: 13px; background: rgba(255,255,255,0.2); }
+  .msg-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 99998; display: none; align-items: center; justify-content: center; padding: 20px; }
+  .msg-modal.show { display: flex; }
+  .msg-box { background: #1a2138; border-radius: 16px; padding: 30px; max-width: 420px; width: 100%; text-align: center; border: 1px solid rgba(255,255,255,0.1); }
+  .msg-box .msg-icon { font-size: 48px; margin-bottom: 12px; }
+  .msg-box h3 { font-size: 20px; margin-bottom: 10px; }
+  .msg-box p { color: rgba(255,255,255,0.7); font-size: 14px; margin-bottom: 20px; line-height: 1.7; }
+  .mini-progress { width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; margin-top: 14px; }
+  .mini-progress .bar { height: 100%; background: linear-gradient(90deg, #3b82f6, #8b5cf6); width: 0%; transition: width 0.3s; }
+</style>
+</head>
+<body>
+
+<div id="bootScreen" class="screen">
+  <div class="spinner" id="bootSpinner"></div>
+  <div style="font-size: 16px; color: rgba(255,255,255,0.8); margin-bottom: 10px;" id="bootStatus">جاري التهيئة...</div>
+  <div class="mini-progress" style="max-width: 320px;"><div class="bar" id="bootBar"></div></div>
+  <div id="bootError" style="display:none; margin-top: 20px; max-width: 400px; text-align:center;">
+    <div style="color:#fca5a5; font-size:14px; margin-bottom:14px;" id="bootErrorText"></div>
+    <button id="bootRetryBtn" style="width:auto; padding:10px 24px;">إعادة المحاولة</button>
+    <button id="bootResetBtn" style="width:auto; padding:10px 24px; background:rgba(255,255,255,0.1);">إدخال مفتاح آخر</button>
+  </div>
+</div>
+
+<div id="licenseScreen" class="screen hidden">
+  <div class="card">
+    <div class="icon">🔐</div>
+    <h1>تفعيل البرنامج</h1>
+    <div class="subtitle">أدخل مفتاح التفعيل للاتصال الأول (يتطلب إنترنت مرة واحدة فقط)</div>
+    <input id="licenseInput" type="text" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" />
+    <button id="activateBtn">تفعيل</button>
+    <div class="error" id="licenseError"></div>
+    <div class="info-note">
+      بعد التفعيل الأول سيعمل البرنامج بدون إنترنت.<br>
+      المفتاح مرتبط بهذا الجهاز فقط.
+    </div>
+  </div>
+</div>
+
+<div id="lockScreen" class="screen hidden">
+  <div class="card">
+    <div class="icon">🚫</div>
+    <h1 id="lockTitle">تم إيقاف التفعيل</h1>
+    <div class="subtitle" id="lockMessage">تم إيقاف مفتاحك من قِبل المالك أو انتهت صلاحيته.</div>
+    <button id="reactivateBtn">إدخال مفتاح جديد</button>
+    <div class="info-note" id="lockInfo"></div>
+  </div>
+</div>
+
+<div id="loadingScreen" class="screen hidden">
+  <div class="spinner"></div>
+  <div style="font-size: 16px; color: rgba(255,255,255,0.8);" id="loadingStatus">جاري تشغيل البرنامج...</div>
+</div>
+
+<div class="msg-modal" id="msgModal">
+  <div class="msg-box">
+    <div class="msg-icon">📢</div>
+    <h3 id="msgTitle">إشعار</h3>
+    <p id="msgBody"></p>
+    <button onclick="document.getElementById('msgModal').classList.remove('show')">حسناً</button>
+  </div>
+</div>
+
+<div class="update-banner" id="updateBanner">
+  <span>🎉 يتوفر تحديث جديد</span>
+  <button onclick="window.__applyUpdate && window.__applyUpdate()">تحديث الآن</button>
+</div>
+
+<div class="status-bar" id="statusBar" style="display:none;">
+  <span><span class="status-dot" id="statusDot"></span><span id="statusText">متصل</span></span>
+  <span id="licenseInfo"></span>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  document.addEventListener('contextmenu', function(e){ e.preventDefault(); return false; }, true);
+  document.addEventListener('keydown', function(e){
+    var k = e.key || ''; var code = e.keyCode || 0;
+    if (code === 123) { e.preventDefault(); return false; }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && /^[IJCijc]$/.test(k)) { e.preventDefault(); return false; }
+    if ((e.ctrlKey || e.metaKey) && /^[UuSs]$/.test(k)) { e.preventDefault(); return false; }
+  }, true);
+  document.addEventListener('dragstart', function(e){ e.preventDefault(); return false; }, true);
+})();
+</script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, get, update, onValue, serverTimestamp, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCCvxbY88u_y1G_ZNL8eJGztlMSjOLwCYY",
+    authDomain: "opti-offline-3884e.firebaseapp.com",
+    databaseURL: "https://opti-offline-3884e-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "opti-offline-3884e",
+    storageBucket: "opti-offline-3884e.firebasestorage.app",
+    messagingSenderId: "1039639874126",
+    appId: "1:1039639874126:web:a02dc987d435af46c1d11f",
+    measurementId: "G-RM7SXDNBQF"
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const LS_KEY = "opti_active_license";
+  const LS_STATE = "opti_license_state";      // cached license snapshot for offline
+  const LS_VERSION = "opti_version_meta";     // cached version metadata
+  const LS_SEEN_ANN = "opti_seen_announcements";
+  const IDB_NAME = "opti_cache";
+  const IDB_STORE = "programs";
+  const IDB_KEY_PROGRAM = "program_html";
+
+  /* ============= IndexedDB helpers ============= */
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbPut(key, value) {
+    const db = await idbOpen();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  async function idbGet(key) {
+    const db = await idbOpen();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  /* ============= Device ID ============= */
+  function getDeviceId() {
+    let id = localStorage.getItem("opti_device_id");
+    if (!id) {
+      id = "DEV-" + Math.random().toString(36).slice(2, 10).toUpperCase() + "-" + Date.now().toString(36).toUpperCase();
+      localStorage.setItem("opti_device_id", id);
+    }
+    return id;
+  }
+  const deviceId = getDeviceId();
+
+  /* ============= UI helpers ============= */
+  function show(screen) {
+    ["bootScreen","licenseScreen","lockScreen","loadingScreen"].forEach(s => $(s).classList.toggle("hidden", s !== screen));
+  }
+  function setBoot(msg, pct) {
+    $("bootStatus").textContent = msg;
+    if (pct != null) $("bootBar").style.width = pct + "%";
+    $("bootError").style.display = "none";
+    $("bootSpinner").style.display = "block";
+  }
+  function bootError(msg, allowReset = true) {
+    $("bootSpinner").style.display = "none";
+    $("bootStatus").textContent = "حدث خطأ";
+    $("bootErrorText").textContent = msg;
+    $("bootError").style.display = "block";
+    $("bootResetBtn").style.display = allowReset ? "inline-block" : "none";
+  }
+  function setLockMsg(title, msg, info) { $("lockTitle").textContent = title; $("lockMessage").textContent = msg; $("lockInfo").textContent = info || ""; }
+  function showMsg(title, body) { $("msgTitle").textContent = title; $("msgBody").textContent = body; $("msgModal").classList.add("show"); }
+  function updateStatus(online, license) {
+    $("statusBar").style.display = "flex";
+    $("statusText").textContent = online ? "متصل" : "أوفلاين";
+    $("statusDot").classList.toggle("offline", !online);
+    $("licenseInfo").textContent = license || "";
+  }
+  function formatRemaining(ms) {
+    if (ms < 0) return "منتهي";
+    const d = Math.floor(ms / 86400000);
+    const h = Math.floor((ms % 86400000) / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    if (d > 0) return `المتبقي ${d} يوم و ${h} ساعة`;
+    if (h > 0) return `المتبقي ${h} ساعة و ${m} دقيقة`;
+    return `المتبقي ${m} دقيقة`;
+  }
+  function lockOut(title, msg, info) {
+    localStorage.setItem(LS_STATE, JSON.stringify({ status: "disabled", lockedAt: Date.now(), reason: msg }));
+    setLockMsg(title, msg, info); show("lockScreen");
+  }
+
+  /* ============= Firebase init (lazy) ============= */
+  let db = null;
+  function initFirebase() {
+    if (db) return db;
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getDatabase(app);
+      return db;
+    } catch (e) { return null; }
+  }
+
+  async function isOnline() {
+    if (!navigator.onLine) return false;
+    return true;
+  }
+
+  /* ============= License state (local cache) ============= */
+  function getCachedLicense() {
+    try { return JSON.parse(localStorage.getItem(LS_STATE) || "null"); } catch { return null; }
+  }
+  function setCachedLicense(s) {
+    localStorage.setItem(LS_STATE, JSON.stringify(s));
+  }
+  function evaluateLocalLicense() {
+    const s = getCachedLicense();
+    if (!s) return { ok:false, reason:"لم يتم التفعيل بعد." };
+    if (s.status === "disabled") return { ok:false, reason: s.reason || "تم إيقاف مفتاحك." };
+    if (s.expiresAt && Date.now() > s.expiresAt) return { ok:false, reason:"انتهت صلاحية مفتاحك." };
+    if (s.deviceId && s.deviceId !== deviceId) return { ok:false, reason:"المفتاح مسجّل على جهاز آخر." };
+    return { ok:true, state: s };
+  }
+
+  /* ============= Online verification ============= */
+  function withTimeout(promise, ms, label) {
+    return Promise.race([
+      promise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت المهلة: " + label)), ms))
+    ]);
+  }
+
+  async function verifyOnline(code) {
+    initFirebase();
+    if (!db) return { ok:false, reason:"فشل الاتصال بالخادم." };
+    let snap;
+    try {
+      snap = await withTimeout(get(ref(db, "licenses/" + code)), 15000, "التحقق من المفتاح");
+    } catch (e) {
+      return { ok:false, reason: e.message || "فشل الاتصال بـ Firebase" };
+    }
+    if (!snap.exists()) return { ok:false, reason:"مفتاح غير موجود." };
+    const lic = snap.val();
+    if (lic.status !== "active") return { ok:false, reason:"هذا المفتاح موقوف." };
+    if (lic.expiresAt && Date.now() > lic.expiresAt) return { ok:false, reason:"انتهت صلاحية هذا المفتاح." };
+
+    // Multi-device logic
+    // Migrate legacy deviceId → devices map
+    let devices = lic.devices || {};
+    if (lic.deviceId && !devices[lic.deviceId]) {
+      devices[lic.deviceId] = { activatedAt: lic.activatedAt || Date.now() };
+    }
+    const maxDevices = lic.maxDevices == null ? 1 : lic.maxDevices; // 0 = unlimited
+    const alreadyRegistered = !!devices[deviceId];
+
+    if (!alreadyRegistered) {
+      const count = Object.keys(devices).length;
+      if (maxDevices !== 0 && count >= maxDevices) {
+        return { ok:false, reason:`المفتاح مستخدم على ${count} جهاز والحد الأقصى ${maxDevices}. اطلب من المالك إزالة جهاز أو رفع الحد.` };
+      }
+      devices[deviceId] = { activatedAt: Date.now() };
+      // Persist new device on Firebase
+      const patch = { devices, activatedAt: serverTimestamp() };
+      // Clean legacy field if any
+      if (lic.deviceId) patch.deviceId = null;
+      await update(ref(db, "licenses/" + code), patch);
+    }
+
+    // Cache full state locally for offline
+    setCachedLicense({
+      code, status:"active", expiresAt: lic.expiresAt || null,
+      deviceId, // this specific device
+      maxDevices,
+      verifiedAt: Date.now(),
+      clientName: lic.clientName || null,
+      targetedVersion: lic.targetedVersion || null
+    });
+    return { ok:true, license: lic };
+  }
+
+  /* ============= Program cache ============= */
+  function normalizeTarget(value) {
+    return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+  }
+
+  function normalizeLicense(value) {
+    return String(value || "").trim().toUpperCase();
+  }
+
+  function listFromTarget(value) {
+    if (Array.isArray(value)) return value;
+    return String(value || "").split(/[\n,،]+/).map(v => v.trim()).filter(Boolean);
+  }
+
+  function versionApplies(v, state) {
+    const target = v?.target || "all";
+    if (!v || target === "all") return true;
+    if (v.assignedToLicense) return true;
+    const code = normalizeLicense(state?.code);
+    const clientName = normalizeTarget(state?.clientName);
+
+    if (target === "names") {
+      const names = (v.targetNamesNormalized && v.targetNamesNormalized.length)
+        ? v.targetNamesNormalized
+        : listFromTarget(v.targetNames).map(normalizeTarget);
+      return !!clientName && names.includes(clientName);
+    }
+
+    if (target === "licenses" || target === "specific") {
+      const licenses = listFromTarget(v.targetLicenses || v.targetLicense || v.license || v.target)
+        .map(normalizeLicense);
+      return !!code && licenses.includes(code);
+    }
+
+    return false;
+  }
+
+  function versionCacheKey(v, id) {
+    return (id === "global" ? "global" : "targeted:" + id) + ":" + (v?.current || "");
+  }
+
+  async function getApplicableVersion() {
+    const state = getCachedLicense();
+    const versions = [];
+    const globalSnap = await get(ref(db, "version"));
+    if (globalSnap.exists()) {
+      const v = globalSnap.val();
+      if (versionApplies(v, state)) versions.push({ id: "global", data: v });
+    }
+
+    if (state?.targetedVersion && versionApplies(state.targetedVersion, state)) {
+      versions.push({ id: "license:" + (state.code || "cached"), data: state.targetedVersion });
+    }
+
+    if (state?.code) {
+      try {
+        const directSnap = await get(ref(db, "licenses/" + state.code + "/targetedVersion"));
+        if (directSnap.exists()) {
+          const v = directSnap.val();
+          if (versionApplies(v, state)) versions.push({ id: "license:" + state.code, data: v });
+        }
+      } catch (_) {
+        // Ignore permission/network errors here; the cached/global version can still run.
+      }
+    }
+
+    versions.sort((a,b) => (a.data.publishedAt || 0) - (b.data.publishedAt || 0));
+    return versions[versions.length - 1] || null;
+  }
+
+  async function loadVersionHtml(v) {
+    if (!v?.url) throw new Error("رابط النسخة غير موجود في قاعدة البيانات.");
+    let html;
+    try {
+      // Support data: URLs directly (avoid fetch on data URLs which can hang in some browsers)
+      if (v.url.startsWith("data:")) {
+        const commaIdx = v.url.indexOf(",");
+        const header = v.url.slice(5, commaIdx);
+        const payload = v.url.slice(commaIdx + 1);
+        if (header.includes("base64")) {
+          try { html = decodeURIComponent(escape(atob(payload))); }
+          catch { html = atob(payload); }
+        } else {
+          html = decodeURIComponent(payload);
+        }
+      } else {
+        const resp = await fetch(v.url, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        html = await resp.text();
+      }
+    } catch (e) {
+      throw new Error("فشل تحميل ملف البرنامج: " + (e.message || e));
+    }
+    if (!html || html.length < 50) throw new Error("ملف البرنامج فارغ أو تالف.");
+    return html;
+  }
+
+  async function fetchAndCacheProgram(onProgress) {
+    initFirebase();
+    if (!db) throw new Error("لا يوجد اتصال بـ Firebase");
+    if (onProgress) onProgress("قراءة معلومات النسخة من الخادم...");
+    const picked = await getApplicableVersion();
+    if (!picked) throw new Error("لم يتم رفع نسخة برنامج مناسبة لهذا المستخدم بعد. تواصل مع المالك.");
+    const v = picked.data;
+    if (onProgress) onProgress("تحميل ملف البرنامج (" + (v.current || "") + ")...");
+    const html = await loadVersionHtml(v);
+    if (onProgress) onProgress("حفظ النسخة محلياً...");
+    try {
+      await idbPut(IDB_KEY_PROGRAM, html);
+    } catch (e) {
+      throw new Error("فشل حفظ الملف محلياً: " + (e.message || e));
+    }
+    localStorage.setItem(LS_VERSION, JSON.stringify({
+      current: v.current,
+      notes: v.notes || null,
+      cachedAt: Date.now(),
+      publishedAt: v.publishedAt || 0,
+      versionKey: versionCacheKey(v, picked.id)
+    }));
+    return { html, version: v };
+  }
+
+  async function loadCachedProgram() {
+    const html = await idbGet(IDB_KEY_PROGRAM);
+    if (!html) return null;
+    return html;
+  }
+
+  /* ============= Anti-tamper injection ============= */
+  const ANTI_TAMPER_SCRIPT = `
+<script>
+(function(){
+  'use strict';
+  // Disable right-click
+  document.addEventListener('contextmenu', function(e){ e.preventDefault(); return false; }, true);
+
+  // Disable devtool shortcuts
+  document.addEventListener('keydown', function(e){
+    var k = e.key || '';
+    var code = e.keyCode || 0;
+    // F12
+    if (code === 123 || k === 'F12') { e.preventDefault(); return false; }
+    // Ctrl+Shift+I / J / C  (DevTools / Console / Inspect)
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'I' || k === 'i' || k === 'J' || k === 'j' || k === 'C' || k === 'c')) {
+      e.preventDefault(); return false;
+    }
+    // Ctrl+U (view source)
+    if ((e.ctrlKey || e.metaKey) && (k === 'U' || k === 'u')) { e.preventDefault(); return false; }
+    // Ctrl+S (save page)
+    if ((e.ctrlKey || e.metaKey) && (k === 'S' || k === 's')) { e.preventDefault(); return false; }
+    // Ctrl+Shift+S (save as)
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'S' || k === 's')) { e.preventDefault(); return false; }
+  }, true);
+
+  // Disable drag of images/text
+  document.addEventListener('dragstart', function(e){ e.preventDefault(); return false; }, true);
+
+  // Detect devtools open (window size heuristic) — optional soft lock
+  var devtoolsWarned = false;
+  function detectDevtools() {
+    var threshold = 160;
+    var widthDiff = window.outerWidth - window.innerWidth;
+    var heightDiff = window.outerHeight - window.innerHeight;
+    if (widthDiff > threshold || heightDiff > threshold) {
+      if (!devtoolsWarned) {
+        devtoolsWarned = true;
+        try {
+          document.body.innerHTML = '<div style="position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:Tahoma,Arial;font-size:20px;text-align:center;padding:30px;z-index:9999999;">' +
+            '<div style="font-size:60px;margin-bottom:20px;">🚫</div>' +
+            '<div>تم اكتشاف أدوات المطوّر</div>' +
+            '<div style="font-size:14px;color:#888;margin-top:10px;">أغلق أدوات المطوّر ثم أعد تحميل الصفحة.</div>' +
+            '</div>';
+        } catch(_){}
+      }
+    } else {
+      devtoolsWarned = false;
+    }
+  }
+  setInterval(detectDevtools, 1000);
+})();
+<\/script>`;
+
+  function injectAntiTamper(html) {
+    // Insert right after <head> so it runs before program scripts
+    if (/<head[^>]*>/i.test(html)) {
+      return html.replace(/<head[^>]*>/i, function(m){ return m + ANTI_TAMPER_SCRIPT; });
+    }
+    // Fallback: prepend to <html>
+    return ANTI_TAMPER_SCRIPT + html;
+  }
+
+  function runProgram(html) {
+    try {
+      localStorage.setItem("opti_license_activation_v1", JSON.stringify({ type:"lifetime", activatedAt: Date.now(), remote: true }));
+    } catch(_) {}
+    window.__OPTI_REMOTE_ACTIVE__ = { license: getCachedLicense()?.code, deviceId };
+    const protected_html = injectAntiTamper(html);
+    document.open(); document.write(protected_html); document.close();
+  }
+
+  /* ============= Background watchers (only when online) ============= */
+  let watchersStarted = false;
+  function startWatchers() {
+    if (watchersStarted) return;
+    initFirebase(); if (!db) return;
+    watchersStarted = true;
+    const cached = getCachedLicense();
+    if (!cached?.code) return;
+
+    // License realtime — if admin disables, we lock immediately
+    onValue(ref(db, "licenses/" + cached.code), (snap) => {
+      if (!snap.exists()) { lockOut("تم حذف المفتاح", "قام المالك بحذف مفتاحك."); return; }
+      const lic = snap.val();
+      if (lic.status !== "active") { lockOut("تم إيقاف المفتاح", "قام المالك بإيقاف مفتاحك."); return; }
+      if (lic.expiresAt && Date.now() > lic.expiresAt) {
+        lockOut("انتهت الصلاحية", "انتهت مدة صلاحية مفتاحك.", "الانتهاء: " + new Date(lic.expiresAt).toLocaleString("ar"));
+        return;
+      }
+      // Multi-device check
+      const devices = lic.devices || (lic.deviceId ? { [lic.deviceId]: true } : {});
+      if (!devices[deviceId]) {
+        lockOut("تمت إزالة هذا الجهاز", "قام المالك بإزالة جهازك من قائمة الأجهزة المصرّح لها.");
+        return;
+      }
+      // Refresh cached state (extends offline validity)
+      setCachedLicense({
+        code: cached.code, status:"active", expiresAt: lic.expiresAt || null,
+        deviceId, maxDevices: lic.maxDevices == null ? 1 : lic.maxDevices,
+        verifiedAt: Date.now(), clientName: lic.clientName || null,
+        targetedVersion: lic.targetedVersion || null
+      });
+      const rem = lic.expiresAt ? formatRemaining(lic.expiresAt - Date.now()) : "مدى الحياة";
+      updateStatus(true, "المفتاح: " + cached.code + " • " + rem);
+      if (lic.targetedVersion) {
+        cacheIncomingVersion(lic.targetedVersion, "license:" + cached.code).catch(()=>{});
+      }
+    });
+
+    async function cacheIncomingVersion(v, id) {
+      const state = getCachedLicense() || cached;
+      if (!versionApplies(v, state)) return;
+      const meta = JSON.parse(localStorage.getItem(LS_VERSION) || "null");
+      const incomingKey = versionCacheKey(v, id);
+      const incomingAt = v.publishedAt || 0;
+      const cachedAt = meta?.publishedAt || 0;
+      if (meta?.versionKey === incomingKey) return;
+      if (incomingAt && cachedAt && incomingAt < cachedAt) return;
+
+      try {
+        const html = await loadVersionHtml(v);
+        await idbPut(IDB_KEY_PROGRAM, html);
+        localStorage.setItem(LS_VERSION, JSON.stringify({
+          current: v.current,
+          notes: v.notes || null,
+          cachedAt: Date.now(),
+          publishedAt: incomingAt,
+          versionKey: incomingKey
+        }));
+        if (v.forceReload) {
+          window.__applyUpdate();
+        } else {
+          $("updateBanner").classList.add("show");
+        }
+      } catch (_) {}
+    }
+
+    // Version watcher — auto refresh cache for public and targeted updates
+    onValue(ref(db, "version"), async (snap) => {
+      if (!snap.exists()) return;
+      await cacheIncomingVersion(snap.val(), "global");
+    });
+
+    // Targeted updates are stored inside licenses/{license}/targetedVersion to avoid
+    // permission errors on separate targeted_versions database paths.
+
+    // Announcements
+    onValue(ref(db, "announcements"), (snap) => {
+      if (!snap.exists()) return;
+      const seen = JSON.parse(localStorage.getItem(LS_SEEN_ANN) || "[]");
+      const all = snap.val();
+      Object.keys(all).forEach(id => {
+        if (seen.includes(id)) return;
+        const a = all[id];
+        if (a.target && a.target !== "all" && a.target !== cached.code) return;
+        showMsg(a.title || "إشعار", a.body || "");
+        seen.push(id);
+      });
+      localStorage.setItem(LS_SEEN_ANN, JSON.stringify(seen.slice(-50)));
+    });
+
+    // Active user heartbeat
+    const userRef = ref(db, "active_users/" + deviceId);
+    const heartbeat = () => update(userRef, {
+      deviceId, license: cached.code, clientName: getCachedLicense()?.clientName || null, lastSeen: serverTimestamp(),
+      online: true, ua: navigator.userAgent.slice(0, 120)
+    }).catch(()=>{});
+    heartbeat();
+    setInterval(heartbeat, 30000);
+    onDisconnect(userRef).update({ online: false, lastSeen: serverTimestamp() });
+  }
+
+  window.__applyUpdate = async () => {
+    const html = await loadCachedProgram();
+    if (html) runProgram(html);
+  };
+
+  /* ============= Activation flow ============= */
+  async function activateLicense() {
+    const btn = $("activateBtn"), input = $("licenseInput"), err = $("licenseError");
+    err.textContent = ""; err.classList.remove("success");
+    const code = input.value.trim().toUpperCase();
+    if (!code) { err.textContent = "أدخل المفتاح."; return; }
+    if (!navigator.onLine) { err.textContent = "التفعيل الأول يحتاج اتصال إنترنت."; return; }
+    btn.disabled = true; btn.textContent = "جاري التحقق...";
+    try {
+      const res = await verifyOnline(code);
+      if (!res.ok) { err.textContent = res.reason; btn.disabled = false; btn.textContent = "تفعيل"; return; }
+      localStorage.setItem(LS_KEY, code);
+      err.classList.add("success"); err.textContent = "تم التفعيل ✓ جاري تحميل البرنامج...";
+      show("bootScreen"); setBoot("جاري تحميل النسخة...", 50);
+      let pct = 50;
+      const { html } = await fetchAndCacheProgram((m) => { pct = Math.min(pct + 15, 95); setBoot(m, pct); });
+      setBoot("جاهز!", 100);
+      startWatchers();
+      setTimeout(() => runProgram(html), 300);
+    } catch (e) {
+      err.textContent = "خطأ: " + (e.message || e);
+      btn.disabled = false; btn.textContent = "تفعيل";
+      // If we already switched to boot, show error there too
+      if ($("bootScreen").classList.contains("hidden") === false) {
+        bootError((e.message || e) + "");
+      }
+    }
+  }
+
+  /* ============= Boot ============= */
+  async function boot() {
+    show("bootScreen"); setBoot("التحقق من التفعيل المحلي...", 15);
+
+    // 1) Local check first (works offline)
+    const localEval = evaluateLocalLicense();
+    const savedCode = localStorage.getItem(LS_KEY);
+
+    if (!localEval.ok && !savedCode) {
+      // Never activated
+      show("licenseScreen"); return;
+    }
+
+    if (!localEval.ok) {
+      // Was activated but now expired/disabled locally
+      setLockMsg("تم إيقاف التفعيل", localEval.reason, "");
+      show("lockScreen"); return;
+    }
+
+    setBoot("تحميل النسخة المخزّنة...", 45);
+    let html = await loadCachedProgram();
+
+    // 2) Try to refresh from Firebase in background (if online)
+    if (navigator.onLine) {
+      setBoot("محاولة الاتصال بالخادم للتحقق والتحديث...", 65);
+      try {
+        // quick verify to catch remote disable
+        const res = await Promise.race([
+          verifyOnline(localEval.state.code),
+          new Promise(res => setTimeout(() => res({ ok:true, timeout:true }), 5000))
+        ]);
+        if (!res.ok && !res.timeout) {
+          // Remote says not ok — lock
+          setLockMsg("تم إيقاف التفعيل", res.reason, "");
+          show("lockScreen"); return;
+        }
+        // Refresh program if a public or name-targeted version applies to this license
+        try {
+          const picked = await getApplicableVersion();
+          if (picked) {
+            const v = picked.data;
+            const meta = JSON.parse(localStorage.getItem(LS_VERSION) || "null");
+            if (!meta || meta.versionKey !== versionCacheKey(v, picked.id) || !html) {
+              setBoot("تحميل التحديث الجديد...", 85);
+              const fetched = await fetchAndCacheProgram();
+              html = fetched.html;
+            }
+          }
+        } catch(_) {}
+      } catch(_) { /* offline fallback */ }
+    }
+
+    if (!html) {
+      // No cache: try one more time to fetch if online, otherwise show clear error
+      if (navigator.onLine) {
+        try {
+          setBoot("محاولة تحميل النسخة من الخادم...", 80);
+          const fetched = await fetchAndCacheProgram((m) => setBoot(m, 90));
+          html = fetched.html;
+        } catch (e) {
+          bootError((e.message || e) + "");
+          return;
+        }
+      } else {
+        bootError("لا توجد نسخة مخزّنة ولا يوجد اتصال بالإنترنت. اتصل بالإنترنت لأول تحميل.");
+        return;
+      }
+    }
+
+    setBoot("تشغيل البرنامج...", 100);
+    startWatchers();
+    updateStatus(navigator.onLine, "المفتاح: " + localEval.state.code + " • " +
+      (localEval.state.expiresAt ? formatRemaining(localEval.state.expiresAt - Date.now()) : "مدى الحياة"));
+    setTimeout(() => runProgram(html), 300);
+  }
+
+  /* ============= Events ============= */
+  $("activateBtn").addEventListener("click", activateLicense);
+  $("licenseInput").addEventListener("keydown", (e) => { if (e.key === "Enter") activateLicense(); });
+  $("reactivateBtn").addEventListener("click", () => {
+    localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_STATE);
+    $("licenseInput").value = ""; show("licenseScreen");
+  });
+  window.addEventListener("online", () => { updateStatus(true, $("licenseInfo").textContent); });
+  window.addEventListener("offline", () => { updateStatus(false, $("licenseInfo").textContent); });
+  $("bootRetryBtn").addEventListener("click", () => boot());
+  $("bootResetBtn").addEventListener("click", () => {
+    localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_STATE);
+    $("licenseInput").value = ""; show("licenseScreen");
+  });
+
+  // Global boot error catcher
+  window.addEventListener("unhandledrejection", (e) => {
+    console.error(e);
+    if (!$("bootScreen").classList.contains("hidden")) {
+      bootError("خطأ غير متوقع: " + (e.reason?.message || e.reason || "unknown"));
+    }
+  });
+
+  boot().catch(e => bootError("فشل التشغيل: " + (e.message || e)));
+</script>
+
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v4513226cdae34746b4dedf0b4dfa099e1781791509496" integrity="sha512-ZE9pZaUXND66v380QUtch/5sE9tPFh2zg45pR2PB0CVkCtOREv2AJKkSidISWkysEuQ0EH8faUU5du78bx87UQ==" data-cf-beacon='{"version":"2024.11.0","token":"75124c326cb447fe934cde04713ae013","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v4513226cdae34746b4dedf0b4dfa099e1781791509496" integrity="sha512-ZE9pZaUXND66v380QUtch/5sE9tPFh2zg45pR2PB0CVkCtOREv2AJKkSidISWkysEuQ0EH8faUU5du78bx87UQ==" data-cf-beacon='{"version":"2024.11.0","token":"75124c326cb447fe934cde04713ae013","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v4513226cdae34746b4dedf0b4dfa099e1781791509496" integrity="sha512-ZE9pZaUXND66v380QUtch/5sE9tPFh2zg45pR2PB0CVkCtOREv2AJKkSidISWkysEuQ0EH8faUU5du78bx87UQ==" data-cf-beacon='{"version":"2024.11.0","token":"75124c326cb447fe934cde04713ae013","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
